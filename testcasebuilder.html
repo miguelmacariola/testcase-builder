@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <!-- 
+        APP METADATA
+        Title: Test Case Builder
+        Description: Test case builder for user acceptance testing.
+    -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Case Builder</title>
+    
+    <!-- TAILWIND CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- HTML2PDF LIBRARY -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: { brand: { 500: '#2563eb', 600: '#1d4ed8' } }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { background-color: #f8fafc; color: #0f172a; -webkit-font-smoothing: antialiased; }
+        
+        /* --- REPORT STYLES --- */
+        .report-container {
+            background: white;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            font-size: 11px;
+            color: black;
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+
+        .excel-table { 
+            width: 100%; 
+            border-collapse: collapse; 
+            border: 1px solid black; 
+            margin-bottom: 10px;
+        }
+        
+        .excel-table th, .excel-table td { 
+            border: 1px solid black; 
+            padding: 4px 6px; 
+            vertical-align: middle; 
+            line-height: 1.3;
+        }
+        
+        .excel-header-label { 
+            font-weight: bold; 
+            background-color: #e5e7eb; 
+            font-size: 10px; 
+            white-space: nowrap; 
+        }
+        
+        .checkbox-box { 
+            display: inline-block; 
+            width: 10px; 
+            height: 10px; 
+            border: 1px solid black; 
+            margin-right: 4px; 
+            vertical-align: middle; 
+            position: relative; 
+            top: -1px; 
+        }
+        .checked { background-color: black; }
+        
+        .wrap-text { white-space: pre-wrap; word-break: break-word; }
+
+        /* Guide Tabs */
+        .guide-tab-active { border-bottom: 2px solid #2563eb; color: #2563eb; font-weight: 600; }
+        .guide-tab-inactive { color: #64748b; }
+
+        @media print {
+            @page { margin: 0.5cm; size: A4 landscape; }
+            body { background: white; -webkit-print-color-adjust: exact; }
+            .no-print, nav, #view-dashboard, #view-details, .modal { display: none !important; }
+            #view-report { display: block !important; }
+            .report-actions { display: none !important; }
+            .report-container { width: 100% !important; max-width: none !important; padding: 0 !important; box-shadow: none !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app" class="min-h-screen flex flex-col">
+        
+        <!-- NAV BAR -->
+        <nav class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+            <div class="max-w-7xl mx-auto px-4">
+                <div class="flex justify-between h-16 items-center">
+                    <div class="flex items-center gap-2 text-brand-600">
+                        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <span class="text-xl font-bold tracking-tight text-slate-900">Test Case Builder</span>
+                    </div>
+                    <div class="flex items-center gap-4">
+                         <div class="flex gap-4 text-sm mr-4">
+                            <button onclick="app.exportData()" class="text-slate-600 hover:text-brand-600 font-medium">Export JSON</button>
+                            <label class="text-slate-600 hover:text-brand-600 cursor-pointer font-medium">
+                                Import JSON
+                                <input type="file" class="hidden" accept=".json" onchange="app.importData(this)">
+                            </label>
+                        </div>
+                        <button onclick="ui.toggleModal('help-modal', true)" class="w-8 h-8 rounded-full bg-brand-50 text-brand-600 hover:bg-brand-100 flex items-center justify-center transition-colors focus:ring-2 focus:ring-brand-500 focus:outline-none border border-brand-200" title="User Guide">
+                            <span class="font-bold text-lg">?</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <main class="flex-grow max-w-7xl w-full mx-auto px-4 py-8">
+            
+            <!-- 1. DASHBOARD -->
+            <div id="view-dashboard" class="transition-all duration-200">
+                <header class="flex justify-between items-center mb-8 no-print">
+                    <div>
+                        <h1 class="text-2xl font-bold text-slate-900">Test Plans</h1>
+                        <p class="text-slate-500">Manage and organize your test cases</p>
+                    </div>
+                    <button onclick="ui.openProjectModal()" class="bg-brand-600 hover:bg-brand-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm flex items-center gap-2">
+                        + New Document
+                    </button>
+                </header>
+
+                <div id="projects-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+                <div id="dashboard-empty" class="hidden text-center py-20">
+                    <p class="text-slate-400">No documents yet. Click "+ New Document" to start.</p>
+                </div>
+            </div>
+
+            <!-- 2. DETAILS -->
+            <div id="view-details" class="hidden">
+                <div class="flex items-center justify-between mb-6 no-print">
+                    <button onclick="app.switchView('dashboard')" class="text-slate-500 hover:text-slate-900 text-sm font-medium">← Back to Dashboard</button>
+                    <div class="flex gap-2">
+                        <button onclick="app.previewReport()" class="bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-900 flex items-center gap-2 shadow-lg hover:shadow-xl transition-all">
+                            Generate Report
+                        </button>
+                        <button onclick="ui.openScenarioModal()" class="bg-brand-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-brand-700">
+                            + Add Scenario Row
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Info Card -->
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-8 no-print">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="inline-block px-2 py-1 bg-slate-100 text-slate-600 text-xs font-bold rounded mb-2" id="detail-id">TC-000</span>
+                            <h1 id="detail-name" class="text-2xl font-bold text-slate-900">System Name</h1>
+                            <p class="text-slate-500 mt-1" id="detail-desc">Description...</p>
+                        </div>
+                        <button onclick="app.editCurrentProject()" class="text-brand-600 text-sm hover:underline">Edit Header Info</button>
+                    </div>
+                    <div class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-4 text-sm border-t border-slate-100 pt-4">
+                        <div><span class="block text-slate-500 text-xs">Control No</span><span class="font-medium" id="detail-control"></span></div>
+                        <div><span class="block text-slate-500 text-xs">Doc Ref</span><span class="font-medium" id="detail-ref"></span></div>
+                        <div><span class="block text-slate-500 text-xs">User Level</span><span class="font-medium" id="detail-level"></span></div>
+                        <div><span class="block text-slate-500 text-xs">Modules</span><span class="font-medium" id="detail-module"></span></div>
+                    </div>
+                    <div class="mt-4 bg-slate-50 p-3 rounded text-sm text-slate-700">
+                        <span class="block text-slate-500 text-xs uppercase font-bold mb-1">Pre-conditions</span>
+                        <p id="detail-preconditions" class="whitespace-pre-wrap"></p>
+                    </div>
+                </div>
+
+                <!-- Scenario List -->
+                <div id="scenarios-list" class="space-y-3 no-print"></div>
+            </div>
+
+            <!-- 3. REPORT PREVIEW -->
+            <div id="view-report" class="hidden">
+                 <div class="report-actions flex items-center justify-between mb-8 bg-slate-800 text-white p-4 rounded-xl shadow-lg no-print">
+                    <div class="flex items-center gap-4">
+                        <button onclick="app.switchView('details')" class="text-slate-300 hover:text-white text-sm font-medium flex items-center gap-1">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                            Back to Edit
+                        </button>
+                        <div class="h-6 w-px bg-slate-600"></div>
+                        <span class="font-bold">Report Preview</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="app.downloadExcel()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow transition-colors flex items-center gap-2">
+                            Download Excel (.xls)
+                        </button>
+                        <button onclick="app.downloadPdf()" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow transition-colors flex items-center gap-2">
+                            Download PDF
+                        </button>
+                    </div>
+                </div>
+
+                <div id="report-paper" class="report-container shadow-2xl"></div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- === MODALS === -->
+
+    <!-- PROJECT MODAL -->
+    <div id="project-modal" class="fixed inset-0 z-50 hidden no-print">
+        <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onclick="ui.toggleModal('project-modal', false)"></div>
+        <div class="flex items-center justify-center min-h-screen p-4">
+            <div class="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto relative z-50">
+                <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50 sticky top-0">
+                    <h3 class="text-lg font-bold text-slate-900">Document Settings</h3>
+                    <button onclick="ui.toggleModal('project-modal', false)" class="text-2xl text-slate-400">&times;</button>
+                </div>
+                <form id="project-form" onsubmit="app.handleProjectSubmit(event)" class="p-6 space-y-4">
+                    <input type="hidden" id="p-id">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="col-span-2">
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">System Name</label>
+                            <input type="text" id="p-name" class="w-full border rounded p-2 text-sm" required placeholder="e.g. Document Management System v2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Control No</label>
+                            <input type="text" id="p-control" class="w-full border rounded p-2 text-sm" placeholder="e.g. CRF-2024-049">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Doc Ref Code</label>
+                            <input type="text" id="p-ref" class="w-full border rounded p-2 text-sm" placeholder="e.g. CO-ICTS-F002">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Test Case ID</label>
+                            <input type="text" id="p-tcid" class="w-full border rounded p-2 text-sm" placeholder="e.g. TC-003">
+                            <p class="text-xs text-slate-400 mt-1">Leave blank to auto-generate if new.</p>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Modules</label>
+                            <input type="text" id="p-modules" class="w-full border rounded p-2 text-sm" placeholder="e.g. Receive, Login">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">User Level</label>
+                        <div class="flex gap-4 flex-wrap text-sm">
+                            <label class="flex items-center gap-2"><input type="checkbox" name="p-level" value="Central"> Central</label>
+                            <label class="flex items-center gap-2"><input type="checkbox" name="p-level" value="Region"> Region</label>
+                            <label class="flex items-center gap-2"><input type="checkbox" name="p-level" value="Division"> Division</label>
+                            <label class="flex items-center gap-2"><input type="checkbox" name="p-level" value="School"> School</label>
+                            <label class="flex items-center gap-2"><input type="checkbox" name="p-level" value="External"> External</label>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Description</label>
+                        <textarea id="p-desc" rows="2" class="w-full border rounded p-2 text-sm" placeholder="e.g. User receives hard copy document"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Pre-conditions</label>
+                        <textarea id="p-pre" rows="3" class="w-full border rounded p-2 text-sm" placeholder="e.g. 1. The User must have logged in.&#10;2. The website is accessible."></textarea>
+                    </div>
+                    <div class="flex justify-end pt-4">
+                        <button type="submit" class="bg-brand-600 text-white px-6 py-2 rounded font-medium hover:bg-brand-700">Save Document Info</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCENARIO MODAL -->
+    <div id="scenario-modal" class="fixed inset-0 z-50 hidden no-print">
+        <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onclick="ui.toggleModal('scenario-modal', false)"></div>
+        <div class="flex items-center justify-center min-h-screen p-4">
+            <div class="bg-white rounded-xl shadow-xl w-full max-w-lg relative z-50">
+                <div class="px-6 py-4 border-b flex justify-between">
+                    <h3 class="font-bold">Scenario / Step</h3>
+                    <button onclick="ui.toggleModal('scenario-modal', false)" class="text-slate-400">&times;</button>
+                </div>
+                <form id="scenario-form" onsubmit="app.handleScenarioSubmit(event)" class="p-6 space-y-3">
+                    <input type="hidden" id="s-id">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Scenario ID</label>
+                        <input type="text" id="s-ref" class="w-full border rounded p-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Test Description / Action</label>
+                        <textarea id="s-desc" rows="2" class="w-full border rounded p-2 text-sm" required placeholder="e.g. Scan QR Code from document that is routed"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Expected Result</label>
+                        <textarea id="s-expected" rows="2" class="w-full border rounded p-2 text-sm" placeholder="e.g. The system should only receive documents that are routed."></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Test Data</label>
+                        <textarea id="s-data" rows="1" class="w-full border rounded p-2 text-sm" placeholder="e.g. Username: admin"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Status & Remarks</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <select id="s-status" class="border rounded p-2 text-sm">
+                                <option value="pending">Pending</option>
+                                <option value="pass">Pass</option>
+                                <option value="fail">Fail</option>
+                            </select>
+                            <input type="text" id="s-remarks" class="border rounded p-2 text-sm" placeholder="e.g. Observed Result">
+                        </div>
+                    </div>
+                    <div class="flex justify-end pt-2">
+                        <button type="submit" class="bg-brand-600 text-white px-6 py-2 rounded font-medium">Save Row</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ULTIMATE USER GUIDE MODAL -->
+    <div id="help-modal" class="fixed inset-0 z-50 hidden no-print">
+        <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onclick="ui.toggleModal('help-modal', false)"></div>
+        <div class="flex items-center justify-center min-h-screen p-4">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-4xl overflow-hidden relative z-50 flex flex-col max-h-[90vh]">
+                
+                <!-- Guide Header -->
+                <div class="bg-brand-600 px-6 py-4 flex justify-between items-center text-white shrink-0">
+                    <div class="flex items-center gap-2">
+                        <span class="bg-white/20 p-1.5 rounded-lg font-bold text-lg">?</span>
+                        <h2 class="text-xl font-bold">Test Case Builder Guide</h2>
+                    </div>
+                    <button onclick="ui.toggleModal('help-modal', false)" class="text-white/80 hover:text-white text-2xl">&times;</button>
+                </div>
+
+                <!-- Guide Content -->
+                <div class="flex flex-col md:flex-row h-full overflow-hidden bg-slate-50">
+                    <!-- Sidebar Nav -->
+                    <div class="w-full md:w-64 bg-white border-r border-slate-200 shrink-0 overflow-y-auto">
+                        <button onclick="ui.switchHelpTab('tab-start')" class="w-full text-left px-6 py-4 hover:bg-slate-50 focus:outline-none guide-tab-active" id="btn-tab-start">
+                            <div class="font-bold text-sm">1. Getting Started</div>
+                            <div class="text-xs text-slate-500">Overview & Setup</div>
+                        </button>
+                        <button onclick="ui.switchHelpTab('tab-edit')" class="w-full text-left px-6 py-4 hover:bg-slate-50 focus:outline-none guide-tab-inactive border-t border-slate-100" id="btn-tab-edit">
+                            <div class="font-bold text-sm">2. Editing & Scenarios</div>
+                            <div class="text-xs text-slate-500">Adding rows & logic</div>
+                        </button>
+                        <button onclick="ui.switchHelpTab('tab-report')" class="w-full text-left px-6 py-4 hover:bg-slate-50 focus:outline-none guide-tab-inactive border-t border-slate-100" id="btn-tab-report">
+                            <div class="font-bold text-sm">3. Reporting</div>
+                            <div class="text-xs text-slate-500">PDF vs Excel</div>
+                        </button>
+                        <button onclick="ui.switchHelpTab('tab-data')" class="w-full text-left px-6 py-4 hover:bg-slate-50 focus:outline-none guide-tab-inactive border-t border-slate-100" id="btn-tab-data">
+                            <div class="font-bold text-sm text-amber-600">4. Data Safety (Important)</div>
+                            <div class="text-xs text-slate-500">Backup & Restore</div>
+                        </button>
+                    </div>
+
+                    <!-- Scrollable Body -->
+                    <div class="flex-grow overflow-y-auto p-8">
+                        
+                        <!-- TAB 1: GETTING STARTED -->
+                        <div id="tab-start" class="space-y-6">
+                            <h3 class="text-2xl font-bold text-slate-800 border-b pb-2">Getting Started</h3>
+                            <p class="text-slate-600">Welcome to <b>Test Case Builder</b>. This tool allows you to create professional Test Case documents easily, ensuring your output is standardized and clean.</p>
+                            
+                            <div class="bg-blue-50 p-4 rounded-lg border border-blue-100">
+                                <h4 class="font-bold text-blue-800 mb-2">Creating your first document</h4>
+                                <ol class="list-decimal list-inside space-y-2 text-sm text-slate-700">
+                                    <li>Click the <b>+ New Document</b> button on the dashboard.</li>
+                                    <li>Fill in the <b>System Name</b> (e.g., "Document Management System v2").</li>
+                                    <li><b>Control No:</b> The tracking number for your document (e.g., CRF-2024-049).</li>
+                                    <li><b>Test Case ID:</b> The system will auto-suggest one (e.g., TC-003). You can override this if needed.</li>
+                                    <li><b>User Level:</b> Check all that apply (e.g., Central, School). These will appear as checked boxes in the final report header.</li>
+                                </ol>
+                            </div>
+                        </div>
+
+                        <!-- TAB 2: EDITING -->
+                        <div id="tab-edit" class="hidden space-y-6">
+                            <h3 class="text-2xl font-bold text-slate-800 border-b pb-2">Editing & Scenarios</h3>
+                            
+                            <div>
+                                <h4 class="font-bold text-slate-900 mb-2">The Two-Table Layout</h4>
+                                <p class="text-slate-600 text-sm mb-4">To ensure professional formatting, the document is split into two sections: the <b>Header Info</b> (System details) and the <b>Scenario Table</b> (The actual test steps). This gives the text descriptions more room to breathe.</p>
+                            </div>
+
+                            <div class="space-y-4">
+                                <h4 class="font-bold text-slate-900">Scenario Fields Explained</h4>
+                                <ul class="space-y-3 text-sm">
+                                    <li class="flex gap-3">
+                                        <span class="font-mono bg-slate-100 px-2 py-1 rounded text-slate-600 shrink-0">Scenario ID</span>
+                                        <span class="text-slate-600">Auto-generated number (1, 2, 3). You can change this to "1.1" or "1.a" for sub-steps.</span>
+                                    </li>
+                                    <li class="flex gap-3">
+                                        <span class="font-mono bg-slate-100 px-2 py-1 rounded text-slate-600 shrink-0">Test Description</span>
+                                        <span class="text-slate-600">The action the user takes (e.g., "Scan QR Code from document").</span>
+                                    </li>
+                                    <li class="flex gap-3">
+                                        <span class="font-mono bg-slate-100 px-2 py-1 rounded text-slate-600 shrink-0">Expected Result</span>
+                                        <span class="text-slate-600">What should happen? (e.g., "The system should only receive documents that are routed").</span>
+                                    </li>
+                                    <li class="flex gap-3">
+                                        <span class="font-mono bg-slate-100 px-2 py-1 rounded text-slate-600 shrink-0">Status</span>
+                                        <span class="text-slate-600">Selecting <b>Pass</b> or <b>Fail</b> will automatically place a checkmark (✔) in the correct column of the generated report.</span>
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
+
+                        <!-- TAB 3: REPORTING -->
+                        <div id="tab-report" class="hidden space-y-6">
+                            <h3 class="text-2xl font-bold text-slate-800 border-b pb-2">Generating Reports</h3>
+                            
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div class="border border-slate-200 rounded-xl p-4 hover:shadow-md transition-shadow">
+                                    <div class="flex items-center gap-2 mb-2 text-red-600 font-bold">
+                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                                        PDF Download
+                                    </div>
+                                    <p class="text-sm text-slate-600">Generates a "frozen" version of the document. Use this when the testing is complete and you need a file ready for digital signatures.</p>
+                                </div>
+
+                                <div class="border border-slate-200 rounded-xl p-4 hover:shadow-md transition-shadow">
+                                    <div class="flex items-center gap-2 mb-2 text-green-600 font-bold">
+                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                        Excel Download
+                                    </div>
+                                    <p class="text-sm text-slate-600">Generates a <b>.xls</b> file. This version includes custom styling to ensure standard borders appear in Excel. Use this if you need to manually edit the layout later.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- TAB 4: DATA SAFETY -->
+                        <div id="tab-data" class="hidden space-y-6">
+                            <h3 class="text-2xl font-bold text-amber-600 border-b pb-2">Data Safety & Backup</h3>
+                            
+                            <div class="bg-amber-50 border-l-4 border-amber-500 p-4">
+                                <p class="text-amber-800 font-bold mb-1">Where is my data stored?</p>
+                                <p class="text-amber-800 text-sm">This is a <b>Stand-Alone Application</b>. Your data lives in your browser's "Local Storage". It is NOT saved to a cloud server.</p>
+                            </div>
+
+                            <div class="space-y-4">
+                                <h4 class="font-bold text-slate-900">How to prevent data loss:</h4>
+                                <ul class="list-disc list-inside text-sm text-slate-700 space-y-2">
+                                    <li><b>Do not clear your browser cache</b> without backing up first.</li>
+                                    <li>Use the <b>Export JSON</b> button in the top navigation bar regularly. This downloads a `.json` file to your computer.</li>
+                                    <li>If you switch computers or browsers, use the <b>Import JSON</b> button to load your backup file.</li>
+                                </ul>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT -->
+    <script>
+        const storage = {
+            key: 'qa_master_iso_v1',
+            get() { return JSON.parse(localStorage.getItem(this.key) || '[]'); },
+            save(data) { localStorage.setItem(this.key, JSON.stringify(data)); },
+            uid: () => Math.random().toString(36).substr(2, 9)
+        };
+
+        const ui = {
+            toggleModal(id, show) {
+                document.getElementById(id).classList.toggle('hidden', !show);
+            },
+            
+            // NEW GUIDE TAB LOGIC
+            switchHelpTab(tabId) {
+                // Hide all tabs
+                ['tab-start', 'tab-edit', 'tab-report', 'tab-data'].forEach(t => {
+                    document.getElementById(t).classList.add('hidden');
+                    document.getElementById('btn-' + t).classList.remove('guide-tab-active');
+                    document.getElementById('btn-' + t).classList.add('guide-tab-inactive');
+                });
+
+                // Show selected
+                document.getElementById(tabId).classList.remove('hidden');
+                document.getElementById('btn-' + tabId).classList.add('guide-tab-active');
+                document.getElementById('btn-' + tabId).classList.remove('guide-tab-inactive');
+            },
+
+            openProjectModal(id = null) {
+                const form = document.getElementById('project-form');
+                form.reset();
+                document.querySelectorAll('input[name="p-level"]').forEach(cb => cb.checked = false);
+
+                if (id) {
+                    const data = app.data.find(p => p.id === id);
+                    document.getElementById('p-id').value = data.id;
+                    document.getElementById('p-name').value = data.name;
+                    document.getElementById('p-control').value = data.control || '';
+                    document.getElementById('p-ref').value = data.ref || '';
+                    document.getElementById('p-tcid').value = data.tcId || '';
+                    document.getElementById('p-modules').value = data.modules || '';
+                    document.getElementById('p-desc').value = data.description || '';
+                    document.getElementById('p-pre').value = data.preconditions || '';
+                    if(data.userLevels) data.userLevels.forEach(val => {
+                        const cb = document.querySelector(`input[value="${val}"]`);
+                        if(cb) cb.checked = true;
+                    });
+                } else {
+                    document.getElementById('p-id').value = '';
+                    document.getElementById('p-tcid').value = app.suggestNextTestCaseId();
+                }
+                this.toggleModal('project-modal', true);
+            },
+            openScenarioModal(id = null) {
+                document.getElementById('scenario-form').reset();
+                if (id) {
+                    const p = app.data.find(x => x.id === app.activeId);
+                    const s = p.scenarios.find(x => x.id === id);
+                    document.getElementById('s-id').value = s.id;
+                    document.getElementById('s-ref').value = s.ref || '';
+                    document.getElementById('s-desc').value = s.desc || '';
+                    document.getElementById('s-expected').value = s.expected || '';
+                    document.getElementById('s-data').value = s.testData || '';
+                    document.getElementById('s-status').value = s.status || 'pending';
+                    document.getElementById('s-remarks').value = s.remarks || '';
+                } else {
+                    document.getElementById('s-id').value = '';
+                    const p = app.data.find(x => x.id === app.activeId);
+                    document.getElementById('s-ref').value = (p.scenarios.length + 1).toString();
+                }
+                this.toggleModal('scenario-modal', true);
+            }
+        };
+
+        const app = {
+            data: [],
+            activeId: null,
+
+            init() {
+                this.data = storage.get();
+                this.renderDashboard();
+            },
+
+            suggestNextTestCaseId() {
+                if (this.data.length === 0) return 'TC-001';
+                const numbers = this.data.map(p => {
+                    const match = (p.tcId || '').match(/(\d+)/);
+                    return match ? parseInt(match[0]) : 0;
+                });
+                const next = Math.max(...numbers, 0) + 1;
+                return `TC-${String(next).padStart(3, '0')}`;
+            },
+
+            switchView(view) {
+                document.getElementById('view-dashboard').classList.add('hidden');
+                document.getElementById('view-details').classList.add('hidden');
+                document.getElementById('view-report').classList.add('hidden');
+                document.getElementById('view-' + view).classList.remove('hidden');
+                if (view === 'dashboard') this.renderDashboard();
+            },
+
+            handleProjectSubmit(e) {
+                e.preventDefault();
+                const id = document.getElementById('p-id').value;
+                const levels = Array.from(document.querySelectorAll('input[name="p-level"]:checked')).map(cb => cb.value);
+                let tcid = document.getElementById('p-tcid').value;
+                if(!tcid) tcid = this.suggestNextTestCaseId();
+
+                const obj = {
+                    name: document.getElementById('p-name').value,
+                    control: document.getElementById('p-control').value,
+                    ref: document.getElementById('p-ref').value,
+                    tcId: tcid,
+                    modules: document.getElementById('p-modules').value,
+                    description: document.getElementById('p-desc').value,
+                    preconditions: document.getElementById('p-pre').value,
+                    userLevels: levels,
+                    updated: new Date().toISOString()
+                };
+
+                if (id) {
+                    const idx = this.data.findIndex(p => p.id === id);
+                    this.data[idx] = { ...this.data[idx], ...obj };
+                } else {
+                    this.data.push({ id: storage.uid(), scenarios: [], ...obj });
+                }
+                storage.save(this.data);
+                ui.toggleModal('project-modal', false);
+                if (this.activeId) this.renderDetails(); else this.renderDashboard();
+            },
+
+            editCurrentProject() { ui.openProjectModal(this.activeId); },
+
+            handleScenarioSubmit(e) {
+                e.preventDefault();
+                const pid = this.activeId;
+                const sid = document.getElementById('s-id').value;
+                const pIdx = this.data.findIndex(p => p.id === pid);
+                const obj = {
+                    id: sid || storage.uid(),
+                    ref: document.getElementById('s-ref').value,
+                    desc: document.getElementById('s-desc').value,
+                    expected: document.getElementById('s-expected').value,
+                    testData: document.getElementById('s-data').value,
+                    status: document.getElementById('s-status').value,
+                    remarks: document.getElementById('s-remarks').value
+                };
+                if (sid) {
+                    const sIdx = this.data[pIdx].scenarios.findIndex(s => s.id === sid);
+                    this.data[pIdx].scenarios[sIdx] = obj;
+                } else {
+                    this.data[pIdx].scenarios.push(obj);
+                }
+                storage.save(this.data);
+                ui.toggleModal('scenario-modal', false);
+                this.renderDetails();
+            },
+
+            deleteScenario(id) {
+                if(confirm('Delete row?')) {
+                    const pIdx = this.data.findIndex(p => p.id === this.activeId);
+                    this.data[pIdx].scenarios = this.data[pIdx].scenarios.filter(s => s.id !== id);
+                    storage.save(this.data);
+                    this.renderDetails();
+                }
+            },
+
+            deleteProject(id) {
+                if(confirm('Delete document?')) {
+                    this.data = this.data.filter(p => p.id !== id);
+                    storage.save(this.data);
+                    this.renderDashboard();
+                }
+            },
+
+            renderDashboard() {
+                const grid = document.getElementById('projects-grid');
+                grid.innerHTML = '';
+                const empty = document.getElementById('dashboard-empty');
+                if (this.data.length === 0) { empty.classList.remove('hidden'); return; }
+                empty.classList.add('hidden');
+                this.data.forEach(p => {
+                    const card = document.createElement('div');
+                    card.className = 'bg-white rounded-xl shadow-sm border border-slate-200 p-5 hover:shadow-md transition-shadow cursor-pointer relative';
+                    card.innerHTML = `
+                        <div onclick="app.activeId='${p.id}'; app.switchView('details'); app.renderDetails()">
+                            <div class="flex justify-between items-start mb-2">
+                                <span class="bg-blue-100 text-blue-800 text-xs font-bold px-2 py-0.5 rounded">${p.tcId || 'Draft'}</span>
+                                <span class="text-xs text-slate-400">${new Date(p.updated).toLocaleDateString()}</span>
+                            </div>
+                            <h3 class="font-bold text-lg text-slate-900 mb-1 line-clamp-1">${p.name}</h3>
+                            <p class="text-sm text-slate-500 line-clamp-2 mb-4">${p.description || 'No description'}</p>
+                            <div class="text-xs text-slate-400 font-mono">${p.control || 'No Control No'}</div>
+                        </div>
+                        <button onclick="event.stopPropagation(); app.deleteProject('${p.id}')" class="absolute bottom-5 right-5 text-red-400 hover:text-red-600">×</button>
+                    `;
+                    grid.appendChild(card);
+                });
+            },
+
+            renderDetails() {
+                const p = this.data.find(x => x.id === this.activeId);
+                document.getElementById('detail-name').textContent = p.name;
+                document.getElementById('detail-desc').textContent = p.description;
+                document.getElementById('detail-control').textContent = p.control;
+                document.getElementById('detail-ref').textContent = p.ref;
+                document.getElementById('detail-id').textContent = p.tcId || 'TC-XXX';
+                document.getElementById('detail-level').textContent = (p.userLevels || []).join(', ');
+                document.getElementById('detail-module').textContent = p.modules;
+                document.getElementById('detail-preconditions').textContent = p.preconditions;
+
+                const list = document.getElementById('scenarios-list');
+                list.innerHTML = '';
+                p.scenarios.forEach((s, idx) => {
+                    const row = document.createElement('div');
+                    const statusColor = s.status === 'pass' ? 'bg-green-100 text-green-700' : s.status === 'fail' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-600';
+                    row.className = 'bg-white border border-slate-200 rounded p-4 flex gap-4 items-start group';
+                    row.innerHTML = `
+                        <div class="font-mono text-sm font-bold text-slate-400 w-8 pt-1">${s.ref || idx+1}</div>
+                        <div class="flex-grow grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                            <div><strong class="block text-xs uppercase text-slate-400">Action</strong>${s.desc}</div>
+                            <div><strong class="block text-xs uppercase text-slate-400">Expected</strong>${s.expected}</div>
+                            <div><strong class="block text-xs uppercase text-slate-400">Remarks</strong>${s.remarks || '-'}</div>
+                        </div>
+                        <div class="w-24 text-right">
+                            <span class="inline-block px-2 py-1 rounded text-xs font-bold uppercase ${statusColor}">${s.status}</span>
+                            <div class="flex justify-end gap-2 mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <button onclick="ui.openScenarioModal('${s.id}')" class="text-blue-600 hover:text-blue-800">Edit</button>
+                                <button onclick="app.deleteScenario('${s.id}')" class="text-red-600 hover:text-red-800">×</button>
+                            </div>
+                        </div>
+                    `;
+                    list.appendChild(row);
+                });
+            },
+
+            generateReportHTML() {
+                const p = this.data.find(x => x.id === this.activeId);
+                const levels = ['Central', 'Region', 'Division', 'School', 'External'];
+                const check = (val) => (p.userLevels || []).includes(val) ? 'checked' : '';
+
+                let html = `
+                    <table class="excel-table">
+                        <colgroup>
+                            <col style="width: 15%">
+                            <col style="width: 35%">
+                            <col style="width: 15%">
+                            <col style="width: 35%">
+                        </colgroup>
+                        <tr>
+                            <td class="excel-header-label">System Name</td>
+                            <td><b>${p.name}</b></td>
+                            <td class="excel-header-label">SDRF/CRF Control No.</td>
+                            <td>${p.control || ''}</td>
+                        </tr>
+                        <tr>
+                            <td class="excel-header-label">Doc. Ref. Code</td>
+                            <td>${p.ref || ''}</td>
+                            <td class="excel-header-label">Test Case ID</td>
+                            <td><b>${p.tcId || ''}</b></td>
+                        </tr>
+                        <tr>
+                            <td class="excel-header-label">User Level</td>
+                            <td colspan="3">
+                                ${levels.map(l => `<span style="margin-right:15px; white-space:nowrap;"><span class="checkbox-box ${check(l)}"></span> ${l}</span>`).join('')}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="excel-header-label">Description</td>
+                            <td colspan="3" class="wrap-text">${p.description || ''}</td>
+                        </tr>
+                         <tr>
+                            <td class="excel-header-label">Modules</td>
+                            <td colspan="3">${p.modules || ''}</td>
+                        </tr>
+                    </table>
+                `;
+
+                if (p.preconditions) {
+                    html += `
+                    <div style="border: 1px solid black; padding: 8px; margin-bottom: 10px; font-size: 11px; background: #fafafa;">
+                        <b>Pre-conditions:</b><br/>
+                        <div class="wrap-text" style="font-style: italic;">${p.preconditions}</div>
+                    </div>`;
+                }
+
+                html += `
+                    <table class="excel-table">
+                        <colgroup>
+                            <col style="width: 5%">
+                            <col style="width: 30%">
+                            <col style="width: 30%">
+                            <col style="width: 15%">
+                            <col style="width: 5%">
+                            <col style="width: 5%">
+                            <col style="width: 10%">
+                        </colgroup>
+                        <tr style="background-color: #f0f0f0; text-align: center;">
+                            <th>ID</th>
+                            <th>Test Description</th>
+                            <th>Expected Result</th>
+                            <th>Test Data</th>
+                            <th>Pass</th>
+                            <th>Fail</th>
+                            <th>Remarks</th>
+                        </tr>
+                `;
+
+                p.scenarios.forEach(s => {
+                    const isPass = s.status === 'pass' ? '✔' : '';
+                    const isFail = s.status === 'fail' ? '✔' : '';
+                    html += `
+                        <tr>
+                            <td style="text-align: center;">${s.ref || ''}</td>
+                            <td class="wrap-text">${s.desc}</td>
+                            <td class="wrap-text">${s.expected}</td>
+                            <td class="wrap-text">${s.testData || ''}</td>
+                            <td style="text-align: center;">${isPass}</td>
+                            <td style="text-align: center;">${isFail}</td>
+                            <td class="wrap-text">${s.remarks || ''}</td>
+                        </tr>`;
+                });
+
+                const minRows = 5;
+                if (p.scenarios.length < minRows) {
+                    for(let i=0; i < (minRows - p.scenarios.length); i++) {
+                        html += `<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
+                    }
+                }
+
+                html += `</table>`;
+
+                html += `
+                    <br/>
+                    <table class="excel-table" style="border: none;">
+                        <tr style="border: none;">
+                            <td style="border: none; width: 10%;">Name</td>
+                            <td style="border-bottom: 1px solid black; width: 30%;"></td>
+                            <td style="border: none; width: 10%; text-align: right; padding-right: 10px;">Signature</td>
+                            <td style="border-bottom: 1px solid black; width: 20%;"></td>
+                            <td style="border: none; width: 10%; text-align: right; padding-right: 10px;">Date</td>
+                            <td style="border-bottom: 1px solid black; width: 20%;"></td>
+                        </tr>
+                        <tr style="border: none;">
+                            <td style="border: none; padding-top: 15px;">Position</td>
+                            <td style="border-bottom: 1px solid black; padding-top: 15px;"></td>
+                            <td style="border: none; text-align: right; padding-right: 10px; padding-top: 15px;">Office</td>
+                            <td style="border-bottom: 1px solid black; colspan="3" padding-top: 15px;"></td>
+                            <td colspan="2" style="border: none;"></td>
+                        </tr>
+                    </table>
+                    <br/>
+                    <div style="border: 1px solid black; padding: 10px;">
+                        <b>Final Remarks:</b> &nbsp;&nbsp;
+                        <span class="checkbox-box"></span> For Deployment &nbsp;&nbsp;
+                        <span class="checkbox-box"></span> With Minor Issue &nbsp;&nbsp;
+                        <span class="checkbox-box"></span> With Major Issue &nbsp;&nbsp;
+                        <span class="checkbox-box"></span> Not Ready for Deployment
+                    </div>`;
+
+                return html;
+            },
+
+            previewReport() {
+                document.getElementById('report-paper').innerHTML = this.generateReportHTML();
+                this.switchView('report');
+            },
+
+            downloadPdf() {
+                const element = document.getElementById('report-paper');
+                const p = this.data.find(x => x.id === this.activeId);
+                const opt = {
+                    margin: 0.5,
+                    filename: `${p.tcId || 'TC'}_${p.name}.pdf`,
+                    image: { type: 'jpeg', quality: 0.98 },
+                    html2canvas: { scale: 2 },
+                    jsPDF: { unit: 'in', format: 'letter', orientation: 'landscape' }
+                };
+                html2pdf().set(opt).from(element).save();
+            },
+
+            downloadExcel() {
+                const p = this.data.find(x => x.id === this.activeId);
+                const html = this.generateReportHTML();
+                const template = `
+                    <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+                    <head>
+                        <!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Test Case</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
+                        <style>
+                            table { mso-displayed-decimal-separator:"\."; mso-displayed-thousand-separator:"\,"; border-collapse: collapse; table-layout: fixed; }
+                            td, th { border: .5pt solid windowtext; vertical-align: top; white-space: normal; }
+                            .excel-header-label { background-color: #e5e7eb; font-weight: bold; }
+                        </style>
+                    </head>
+                    <body>${html}</body></html>`;
+                const blob = new Blob([template], { type: 'application/vnd.ms-excel' });
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${p.tcId || 'TC'}_${p.name}.xls`;
+                a.click();
+            },
+
+            exportData() {
+                const str = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(this.data));
+                const node = document.createElement('a');
+                node.setAttribute("href", str);
+                node.setAttribute("download", "qa_backup_" + new Date().toISOString().split('T')[0] + ".json");
+                document.body.appendChild(node);
+                node.click();
+                node.remove();
+            },
+            importData(input) {
+                const file = input.files[0];
+                if (!file) return;
+                const r = new FileReader();
+                r.onload = (e) => {
+                    try {
+                        this.data = JSON.parse(e.target.result);
+                        storage.save(this.data);
+                        this.init();
+                        this.switchView('dashboard');
+                    } catch(err) { alert('Invalid JSON'); }
+                };
+                r.readAsText(file);
+                input.value = '';
+            }
+        };
+
+        app.init();
+    </script>
+</body>
+</html>
